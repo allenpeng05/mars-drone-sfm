@@ -1,0 +1,19 @@
+# Generated datasets. This covers rendered RGB, depth EXRs, poses, metadata,
+# and generated evaluation meshes while preserving data/README.md.
+data/run_*/
+
+# Blender scene, backup, recovery, and temporary files.
+*.blend
+*.blend1
+*.blend2
+*.blend@
+*.blend~
+
+# Python caches and local virtual environments.
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# macOS filesystem metadata.
+.DS_Store
