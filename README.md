@@ -13,8 +13,8 @@ evaluation -> terrain hazard analysis
 
 ## Current milestone
 
-Data collection only: render a controlled nadir-camera sequence and save RGB,
-timestamps, camera poses, camera intrinsics, and optional metric depth.
+The 48-frame synthetic baseline has been collected and validated. The current
+milestone is sparse SfM with COLMAP, using only RGB images and known intrinsics.
 
 ## V0 architecture and simulator choice
 
@@ -147,8 +147,18 @@ overlapping views of the terrain.
 - flight control
 - neural networks
 - real-time onboard processing
-- COLMAP execution or reconstruction evaluation
+- reconstruction evaluation
 - landing-site detection
+
+## COLMAP sparse SfM baseline
+
+COLMAP receives only `data/run_001/sfm_input/images` and the known `PINHOLE`
+calibration. Blender poses and mesh remain evaluation-only. Generated COLMAP
+artifacts go under `results/colmap_run_001/`.
+
+The baseline uses CPU SIFT, exhaustive matching, and incremental mapping with
+the exact intrinsics held fixed. See `status.md` for the current checkpoint and
+run the commands supplied with that milestone one at a time.
 
 ## Questions / Things I Need To Understand
 

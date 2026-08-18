@@ -18,5 +18,9 @@ venv/
 # macOS filesystem metadata.
 .DS_Store
 
+# Generated COLMAP databases and sparse models. Small figures placed directly
+# under results/ remain trackable.
+results/colmap_run_*/
+
 # private markdowns
 REVIEW.md

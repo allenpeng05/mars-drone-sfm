@@ -1,196 +1,93 @@
 # Project status
 
-## Goal
+## Goal and boundaries
 
-Build a small, understandable experimental pipeline for vision-based aerial
-terrain reconstruction and, later, landing-site selection:
+Build a small learning pipeline:
 
 ```text
-synthetic nadir RGB sequence + known intrinsics
-    -> COLMAP sparse SfM
-    -> estimated camera trajectory + sparse structure
-    -> Sim(3) alignment with simulator ground truth
-    -> reconstruction/trajectory evaluation
-    -> later: terrain slope, roughness, hazards, and landing candidates
+Blender RGB + known K -> COLMAP sparse SfM -> Sim(3)-aligned evaluation
+-> later terrain hazards and landing-site selection
 ```
 
-This is a 3--4 day learning project, not a complete autonomous-drone stack.
-Optimize for geometric understanding, measurable experiments, and minimal
-infrastructure.
+- Favor direct, measurable experiments over infrastructure or abstraction.
+- The user runs all terminal and Git commands; agents only provide commands.
+- `REVIEW.md` is user-maintained and must not be edited.
+- Do not add ROS, PX4, SLAM, VIO, dense reconstruction, neural networks,
+  flight dynamics, real-time processing, or hazard analysis yet.
 
-## Scope rules
+## Data and geometry contract
 
-- Work incrementally and stop at the current checkpoint until the user confirms
-  the result.
-- Before adding a geometric transformation, explain its source/destination
-  frames, handedness, axes, units, pose direction, and quaternion ordering.
-- Keep simulator ground truth strictly separate from SfM inputs.
-- COLMAP may receive only RGB images and known camera intrinsics.
-- COLMAP must not receive Blender poses, depth, or the terrain mesh; those are
-  evaluation-only ground truth.
-- Do not add ROS, PX4, flight control, SLAM, VIO, neural networks, real-time
-  processing, Docker, CI, or photorealistic terrain infrastructure.
-- Do not redesign the terrain unless reconstruction evidence shows that it is
-  limiting SfM.
-- `REVIEW.md` is user-maintained. Do not edit it.
-- The user runs all terminal and Git commands manually. Provide exact commands,
-  but do not execute them.
-
-## Current implementation
-
-- Simulator/data generator: Blender 5.2 LTS on Apple Silicon macOS, invoked
-  headlessly.
-- Collector: `src/collect_data.py`.
-- Main configuration: `config/trajectory.yaml`.
-- Smoke-test configuration: `config/smoke_test.yaml`.
-- Collection and validation use no pip dependencies.
-- The collector creates a deterministic, textured, non-planar terrain; moves a
-  calibrated camera through a raster; renders RGB; records
-  poses and intrinsics; exports the ground-truth terrain mesh; and validates the
-  resulting run.
-- The repository is under Git version control. Generated runs under
-  `data/run_*/` are ignored.
-
-## Dataset contract
-
-Each run has this separation:
+The verified baseline is `data/run_001`: 48 RGB images at 640x480 from a
+6x8 raster, with 1.5 m steps, 12 m altitude, and a fixed 5-degree off-nadir
+tilt. Depth is disabled and deferred.
 
 ```text
-data/run_XXX/
+data/run_001/
 ├── sfm_input/
-│   ├── images/                  # only RGB images for COLMAP
-│   └── camera_intrinsics.json   # exact 3x3 K and camera model
-└── ground_truth/
-    ├── depth/                   # evaluation only; optional EXR files
-    ├── poses.csv                # evaluation only
-    ├── metadata.json            # conventions and run parameters
-    └── terrain_mesh.ply         # evaluation only
+│   ├── images/                  # permitted COLMAP input
+│   └── camera_intrinsics.json   # permitted COLMAP input
+└── ground_truth/                # evaluation only; never pass to COLMAP
+    ├── poses.csv
+    ├── metadata.json
+    └── terrain_mesh.ply
 ```
 
-The calibrated pinhole matrix for the current 640x480 camera is:
+Current pinhole calibration:
 
 ```text
-K = [[622.2222222222,   0,              320],
-     [0,                622.2222222222, 240],
-     [0,                0,                1]]
+K = [[622.2222222222, 0,              320],
+     [0,              622.2222222222, 240],
+     [0,              0,                1]]
 ```
 
-It comes from a 35 mm focal length, 36 mm horizontal sensor width, square
-pixels, zero lens shift, and a centered principal point. Pixel coordinates use
-+X right and +Y down.
+- Blender world: right-handed, +X/+Y horizontal, +Z up, meters.
+- Blender camera: right-handed, +X right, +Y up, optical axis -Z.
+- Ground-truth poses are native `T_world_camera` camera-to-world transforms;
+  quaternions are `(w,x,y,z)`. No pose conversion has been applied.
+- COLMAP uses a +X-right, +Y-down, +Z-forward camera frame and estimates
+  world-to-camera poses in an arbitrary reconstruction frame.
+- Monocular output must later be aligned to ground truth with Sim(3) before
+  comparing trajectories. Do not perform that evaluation yet.
 
-## Ground-truth geometry conventions
+## Completed
 
-- Blender world frame: right-handed; +X and +Y are horizontal, +Z is up; one
-  Blender unit is treated as one meter.
-- Native Blender camera frame: right-handed; +X right, +Y up, optical axis -Z.
-- `poses.csv` stores `T_world_camera`, a camera-to-world pose. Translation is
-  the camera center in Blender-world meters. Rotation maps camera-frame vectors
-  into the Blender world frame.
-- Quaternions are scalar-first `(w, x, y, z)`.
-- No NED/ENU, OpenCV, COLMAP, or world-to-camera conversion is applied to saved
-  ground truth.
-- The pinhole projection frame uses +X right, +Y down, +Z forward. For a native
-  Blender camera point, `(X_p, Y_p, Z_p) = (X_b, -Y_b, -Z_b)`. This basis
-  relation is documented with `K` but is not applied to saved poses.
-- Depth is deferred and disabled for the current baseline because it is not an
-  SfM input. When restored, Blender depth must remain evaluation-only and its
-  exact geometric meaning must be verified and documented.
+- Milestone 1 synthetic collection and validation are complete.
+- The 48-frame baseline passed numerical validation and representative first,
+  middle, and last images were visually approved.
+- SfM inputs and evaluation-only ground truth are separated.
+- The intentionally simple terrain is the controlled baseline. Change it only
+  if reconstruction evidence shows inadequate features or geometry.
 
-COLMAP will later provide world-to-camera poses in its own reconstruction frame.
-Monocular reconstruction has arbitrary global scale, rotation, and translation,
-so estimated and Blender trajectories must be aligned with a Sim(3) transform
-before metric comparison.
+## Current milestone: COLMAP sparse SfM
 
-## Experiment configuration
+Use only `sfm_input/images` plus the exact known `PINHOLE` intrinsics.
 
-The fixed baseline terrain is intentionally simple. It has adequate overlap,
-viewpoint motion, nonuniform texture, and height variation for an initial SfM
-test, but it is smooth and somewhat repetitive. Do not improve it preemptively;
-first determine whether classical SfM succeeds.
+1. Extract CPU SIFT features into a fresh COLMAP database, sharing one fixed
+   camera across all images.
+2. Exhaustively match all 48 images. This small all-pairs baseline includes
+   overlapping views across raster rows.
+3. Run incremental mapping with focal length, principal point, and distortion
+   refinement disabled so the supplied calibration remains fixed.
+4. Run `model_analyzer` on the largest/output model and inspect registered
+   images, sparse points, observations, track length, and reprojection error.
 
-Main run:
+Generated reconstruction workspace: `results/colmap_run_001/` (Git-ignored).
+Do not expose `ground_truth/` to any reconstruction command.
 
-- Raster: 6 rows x 8 columns = 48 frames
-- Horizontal step: 1.5 m between every consecutive frame
-- Altitude: constant 12 m in Blender world coordinates
-- Camera: fixed 5-degree X-axis tilt from nadir
-- Resolution: 640x480
-- Focal length: 35 mm
-- Depth: disabled and deferred; it is not required by sparse SfM
+## Immediate acceptance criteria
 
-## Completed and verified
+- A sparse model directory such as `sparse/0` is produced.
+- Ideally all 48 cameras register; record the actual count and fraction.
+- Record sparse 3D point count and mean reprojection error.
+- Inspect failures before changing SIFT, matching, mapper, or terrain settings.
 
-- Minimal repository, documentation, configuration, collector, and validator
-  are in place.
-- SfM input and ground truth are physically separated in every run.
-- A three-frame RGB-only smoke test completed successfully.
-- Smoke-test validation confirmed correct frame count and dimensions, finite
-  unit-quaternion camera-to-world poses, constant altitude, correct raster
-  spacing, consistent `K`, disabled depth, and correct directory separation.
-- The three smoke-test images were manually inspected: the camera views the
-  terrain correctly, adjacent images strongly overlap, lateral motion is
-  visible, and the images are usable as a controlled baseline.
+Stop after sparse SfM works. Sim(3) alignment and trajectory evaluation are the
+next milestone and require an explicit coordinate-convention review first.
 
-## Current checkpoint: full baseline collection
+## Deferred TODO
 
-The full 48-frame run has not yet been confirmed. The next action is for the
-user to generate a fresh dataset using `config/trajectory.yaml`:
-
-```bash
-/Applications/Blender.app/Contents/MacOS/Blender \
-  --background \
-  --factory-startup \
-  --python src/collect_data.py \
-  -- \
-  --config config/trajectory.yaml \
-  --output data/run_001
-```
-
-`data/run_001` must be absent or empty because the collector refuses to mix or
-overwrite runs.
-
-Before proceeding, verify:
-
-1. The automatic validator reports success.
-2. Exactly 48 RGB PNGs exist; depth is disabled for this baseline.
-3. The first, middle, and last RGB frames (`000000`, `000024`, `000047`) are
-   visually sharp, show terrain, and overlap consistently with neighboring
-   views.
-4. `poses.csv` contains 48 valid poses and the explicit intrinsic matrix is
-   unchanged.
-
-Do not begin COLMAP until the user confirms this checkpoint.
-
-## TODO
-
-- [ ] Generate and validate the full 48-frame RGB baseline in `data/run_001`.
-- [ ] Visually inspect frames `000000`, `000024`, and `000047` and confirm the
-  complete image count.
-- [ ] After user approval, introduce the minimal COLMAP sparse-SfM workflow.
-- [ ] Record registered-camera count/fraction, sparse-point count, and
-  reprojection error.
-- [ ] Add explicit pose-convention conversion and Sim(3) trajectory alignment
-  only after inspecting the sparse reconstruction.
-- [ ] Return to Blender depth later. Restore a Blender 5.2-compatible depth
-  export path, verify whether its values are viewing-ray range or optical-axis
-  depth with a controlled geometric test, and keep it evaluation-only.
-- [ ] Consider terrain texture or geometry improvements only if baseline SfM
-  results show that the current terrain is limiting reconstruction.
-
-## Work after full-dataset approval
-
-Introduce the smallest useful COLMAP sparse-SfM pipeline incrementally:
-
-1. Explain and run feature extraction using RGB and the known pinhole
-   intrinsics.
-2. Explain and run feature matching appropriate for the ordered raster.
-3. Explain and run sparse mapping without exposing ground truth to COLMAP.
-4. Inspect the sparse reconstruction before building evaluation machinery.
-5. Measure registered-camera count/fraction, sparse-point count, and
-   reprojection error.
-6. Only then add explicit pose-convention conversion and Sim(3) trajectory
-   alignment against Blender ground truth.
-
-At each step, state the inputs, outputs, purpose, and coordinate frames. Keep
-scripts direct and small; do not build a general pipeline framework.
+- Restore Blender 5.2-compatible depth export, verify its geometric meaning
+  with a controlled test, and keep it evaluation-only.
+- Evaluate the sparse reconstruction against Blender ground truth after Sim(3)
+  alignment.
+- Consider controlled terrain improvements only if baseline SfM struggles.
