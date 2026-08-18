@@ -17,3 +17,6 @@ venv/
 
 # macOS filesystem metadata.
 .DS_Store
+
+# private markdowns
+REVIEW.md
