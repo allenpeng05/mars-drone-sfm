@@ -18,6 +18,6 @@
     "clip_end_m": 100.0
   },
   "render": {
-    "save_depth": true
+    "save_depth": false
   }
 }

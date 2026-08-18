@@ -13,6 +13,7 @@ Geometry saved by this script is deliberately native Blender geometry:
 No NED, ENU, OpenCV, or COLMAP frame conversion happens here.
 """
 
+
 from __future__ import annotations
 
 import argparse
@@ -272,7 +273,7 @@ def create_scene(config: dict, positions: list[tuple[float, float, float]]):
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "METERS"
     scene.unit_settings.scale_length = 1.0
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = int(camera_config["width_px"])
     scene.render.resolution_y = int(camera_config["height_px"])
     scene.render.resolution_percentage = 100
@@ -284,7 +285,7 @@ def create_scene(config: dict, positions: list[tuple[float, float, float]]):
     scene.render.image_settings.color_depth = "8"
     scene.render.resolution_percentage = 100
     scene.world.color = (0.025, 0.018, 0.015)
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE"
     scene.render.use_file_extension = True
     return scene, camera
 
