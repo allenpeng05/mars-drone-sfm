@@ -58,31 +58,32 @@ K = [[622.2222222222, 0,              320],
 - The intentionally simple terrain is the controlled baseline. Change it only
   if reconstruction evidence shows inadequate features or geometry.
 
-## Current milestone: COLMAP sparse SfM
+## Current milestone: full V1 sparse SfM
 
-Use only `sfm_input/images` plus the exact known `PINHOLE` intrinsics.
+Baseline COLMAP SIFT extraction measured only approximately 0--2 features per
+image across the original 48-frame dataset. This confirmed terrain appearance,
+rather than matching or mapping, as the bottleneck.
 
-1. Extract CPU SIFT features into a fresh COLMAP database, sharing one fixed
-   camera across all images.
-2. Exhaustively match all 48 images. This small all-pairs baseline includes
-   overlapping views across raster rows.
-3. Run incremental mapping with focal length, principal point, and distortion
-   refinement disabled so the supplied calibration remains fixed.
-4. Run `model_analyzer` on the largest/output model and inspect registered
-   images, sparse points, observations, track length, and reprojection error.
+The controlled V1 appearance adds high-contrast coarse/fine noise plus irregular
+fine-scale boundaries. Its three-frame smoke test rendered and validated
+successfully, and the user approved proceeding. Geometry, lighting, camera,
+intrinsics, altitude, trajectory, and COLMAP settings remain fixed.
 
-Generated reconstruction workspace: `results/colmap_run_001/` (Git-ignored).
-Do not expose `ground_truth/` to any reconstruction command.
+Preserve `data/run_001` as the V0 baseline. Generate the full V1 dataset with
+`config/trajectory_v1.yaml` under `data/run_002_texture_v1`, validate all 48
+frames, then reconstruct under `results/colmap_run_002_texture_v1/`.
 
 ## Immediate acceptance criteria
 
-- A sparse model directory such as `sparse/0` is produced.
-- Ideally all 48 cameras register; record the actual count and fraction.
-- Record sparse 3D point count and mean reprojection error.
-- Inspect failures before changing SIFT, matching, mapper, or terrain settings.
+- All 48 V1 RGB frames render and pass collection validation.
+- CPU SIFT produces useful feature counts throughout the full sequence.
+- Exhaustive matching completes without using ground truth.
+- Incremental mapping produces a sparse model.
+- Record registered cameras, sparse points, observations/track length, and mean
+  reprojection error from `model_analyzer`.
 
-Stop after sparse SfM works. Sim(3) alignment and trajectory evaluation are the
-next milestone and require an explicit coordinate-convention review first.
+Stop after inspecting the sparse reconstruction statistics. Sim(3) alignment
+and trajectory evaluation remain the next milestone.
 
 ## Deferred TODO
 

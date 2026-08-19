@@ -1,0 +1,30 @@
+{
+  "trajectory": {
+    "type": "raster",
+    "rows": 1,
+    "columns": 3,
+    "spacing_x_m": 1.5,
+    "spacing_y_m": 1.5,
+    "altitude_m": 12.0,
+    "capture_hz": 2.0,
+    "tilt_x_deg": 5.0
+  },
+  "camera": {
+    "width_px": 640,
+    "height_px": 480,
+    "focal_length_mm": 35.0,
+    "sensor_width_mm": 36.0,
+    "clip_start_m": 0.1,
+    "clip_end_m": 100.0
+  },
+  "appearance": {
+    "type": "multiscale_v1",
+    "coarse_scale": 24.0,
+    "fine_scale": 140.0,
+    "edge_scale": 72.0,
+    "edge_width": 0.035
+  },
+  "render": {
+    "save_depth": false
+  }
+}

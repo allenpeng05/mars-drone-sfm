@@ -218,22 +218,74 @@ def create_scene(config: dict, positions: list[tuple[float, float, float]]):
         nodes.remove(node)
     output = nodes.new("ShaderNodeOutputMaterial")
     shader = nodes.new("ShaderNodeBsdfPrincipled")
-    noise = nodes.new("ShaderNodeTexNoise")
-    ramp = nodes.new("ShaderNodeValToRGB")
     coordinates = nodes.new("ShaderNodeTexCoord")
-    # Generated coordinates span 0..1 over the entire mesh. A high scale gives
-    # repeatable features at several sizes instead of one broad color gradient.
-    noise.inputs["Scale"].default_value = 24.0
-    noise.inputs["Detail"].default_value = 7.0
-    noise.inputs["Roughness"].default_value = 0.75
-    ramp.color_ramp.elements[0].color = (0.035, 0.012, 0.006, 1.0)
-    ramp.color_ramp.elements[1].color = (0.42, 0.10, 0.025, 1.0)
-    middle = ramp.color_ramp.elements.new(0.53)
-    middle.color = (0.14, 0.035, 0.012, 1.0)
     shader.inputs["Roughness"].default_value = 0.9
-    links.new(coordinates.outputs["Generated"], noise.inputs["Vector"])
-    links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
-    links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+
+    appearance = config.get("appearance", {"type": "baseline"})
+    appearance_type = appearance.get("type", "baseline")
+    if appearance_type == "baseline":
+        noise = nodes.new("ShaderNodeTexNoise")
+        ramp = nodes.new("ShaderNodeValToRGB")
+        noise.inputs["Scale"].default_value = 24.0
+        noise.inputs["Detail"].default_value = 7.0
+        noise.inputs["Roughness"].default_value = 0.75
+        ramp.color_ramp.elements[0].color = (0.035, 0.012, 0.006, 1.0)
+        ramp.color_ramp.elements[1].color = (0.42, 0.10, 0.025, 1.0)
+        middle = ramp.color_ramp.elements.new(0.53)
+        middle.color = (0.14, 0.035, 0.012, 1.0)
+        links.new(coordinates.outputs["Generated"], noise.inputs["Vector"])
+        links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+    elif appearance_type == "multiscale_v1":
+        # Generated coordinates are fixed to the terrain, so these patterns are
+        # stable across views. Coarse noise preserves large-scale variation;
+        # fine noise creates local gradients at SIFT-relevant image scales.
+        coarse = nodes.new("ShaderNodeTexNoise")
+        coarse.inputs["Scale"].default_value = float(appearance["coarse_scale"])
+        coarse.inputs["Detail"].default_value = 5.0
+        coarse.inputs["Roughness"].default_value = 0.7
+        fine = nodes.new("ShaderNodeTexNoise")
+        fine.inputs["Scale"].default_value = float(appearance["fine_scale"])
+        fine.inputs["Detail"].default_value = 2.0
+        fine.inputs["Roughness"].default_value = 0.65
+        mix_noise = nodes.new("ShaderNodeMixRGB")
+        mix_noise.blend_type = "MULTIPLY"
+        mix_noise.inputs[0].default_value = 0.72
+
+        ramp = nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].position = 0.20
+        ramp.color_ramp.elements[0].color = (0.012, 0.004, 0.002, 1.0)
+        ramp.color_ramp.elements[1].position = 0.68
+        ramp.color_ramp.elements[1].color = (0.62, 0.20, 0.045, 1.0)
+        middle = ramp.color_ramp.elements.new(0.43)
+        middle.color = (0.11, 0.022, 0.006, 1.0)
+
+        # Irregular Voronoi boundaries add sharp, non-periodic junctions. These
+        # are appearance-only albedo marks; terrain geometry is unchanged.
+        voronoi = nodes.new("ShaderNodeTexVoronoi")
+        voronoi.distance = "EUCLIDEAN"
+        voronoi.feature = "DISTANCE_TO_EDGE"
+        voronoi.inputs["Scale"].default_value = float(appearance["edge_scale"])
+        edge_mask = nodes.new("ShaderNodeMath")
+        edge_mask.operation = "LESS_THAN"
+        edge_mask.inputs[1].default_value = float(appearance["edge_width"])
+        edge_mix = nodes.new("ShaderNodeMixRGB")
+        edge_mix.blend_type = "MIX"
+        edge_mix.inputs[2].default_value = (0.006, 0.002, 0.001, 1.0)
+
+        links.new(coordinates.outputs["Generated"], coarse.inputs["Vector"])
+        links.new(coordinates.outputs["Generated"], fine.inputs["Vector"])
+        links.new(coarse.outputs["Fac"], mix_noise.inputs[1])
+        links.new(fine.outputs["Fac"], mix_noise.inputs[2])
+        links.new(mix_noise.outputs["Color"], ramp.inputs["Fac"])
+        links.new(coordinates.outputs["Generated"], voronoi.inputs["Vector"])
+        links.new(voronoi.outputs["Distance"], edge_mask.inputs[0])
+        links.new(edge_mask.outputs[0], edge_mix.inputs[0])
+        links.new(ramp.outputs["Color"], edge_mix.inputs[1])
+        links.new(edge_mix.outputs["Color"], shader.inputs["Base Color"])
+    else:
+        raise ValueError(f"unknown appearance type: {appearance_type}")
+
     links.new(shader.outputs["BSDF"], output.inputs["Surface"])
     terrain.data.materials.append(material)
 
@@ -380,6 +432,7 @@ def write_ground_truth_metadata(ground_truth_dir: Path, config: dict, frame_coun
             "conversion_applied": "none",
         },
         "trajectory": config["trajectory"],
+        "appearance": config.get("appearance", {"type": "baseline"}),
         "depth": {
             "enabled": bool(config["render"]["save_depth"]),
             "quantity": "euclidean_range_along_viewing_ray",
