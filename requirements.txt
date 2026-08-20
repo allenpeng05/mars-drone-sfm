@@ -1,3 +1,3 @@
 # Collection runs inside Blender's bundled Python and has no pip dependencies.
-# Validation uses only the Python standard library.
-
+# Trajectory Sim(3) evaluation uses NumPy for SVD and array operations.
+numpy>=1.24

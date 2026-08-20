@@ -58,32 +58,37 @@ K = [[622.2222222222, 0,              320],
 - The intentionally simple terrain is the controlled baseline. Change it only
   if reconstruction evidence shows inadequate features or geometry.
 
-## Current milestone: full V1 sparse SfM
+## Milestone 2 result: sparse SfM complete
 
-Baseline COLMAP SIFT extraction measured only approximately 0--2 features per
-image across the original 48-frame dataset. This confirmed terrain appearance,
-rather than matching or mapping, as the bottleneck.
+The full V1 reconstruction at
+`results/colmap_run_002_texture_v1/sparse/0` is one coherent model:
 
-The controlled V1 appearance adds high-contrast coarse/fine noise plus irregular
-fine-scale boundaries. Its three-frame smoke test rendered and validated
-successfully, and the user approved proceeding. Geometry, lighting, camera,
-intrinsics, altitude, trajectory, and COLMAP settings remain fixed.
+- 48/48 registered images
+- 3,221 sparse points and 34,918 observations
+- mean track length 10.8407 and 727.46 observations/image
+- mean reprojection error 0.0876 px
+- visually correct 6x8 camera raster and coherent terrain cloud
 
-Preserve `data/run_001` as the V0 baseline. Generate the full V1 dataset with
-`config/trajectory_v1.yaml` under `data/run_002_texture_v1`, validate all 48
-frames, then reconstruct under `results/colmap_run_002_texture_v1/`.
+V1 appearance solved the measured baseline bottleneck of approximately 0--2
+SIFT features/image. Sparse SfM now works end to end.
+
+## Current milestone: Sim(3)-aligned trajectory evaluation
+
+Extract camera centers from COLMAP's text `images.txt`, where poses are
+world-to-camera and centers are `-R^T t`. Match them by filename to Blender
+camera centers from `T_world_camera` translations. Fit
+`p_GT ~= s R p_COLMAP + t`, then report aligned position errors in meters.
+
+Use `src/evaluate_trajectory.py`; it reads ground truth only after reconstruction
+and never modifies or feeds it into COLMAP.
 
 ## Immediate acceptance criteria
 
-- All 48 V1 RGB frames render and pass collection validation.
-- CPU SIFT produces useful feature counts throughout the full sequence.
-- Exhaustive matching completes without using ground truth.
-- Incremental mapping produces a sparse model.
-- Record registered cameras, sparse points, observations/track length, and mean
-  reprojection error from `model_analyzer`.
+- All 48 filenames correspond between COLMAP and Blender.
+- The fitted scale is positive and the fitted rotation has determinant +1.
+- Save the Sim(3), aligned centers, per-camera errors, and position RMSE.
 
-Stop after inspecting the sparse reconstruction statistics. Sim(3) alignment
-and trajectory evaluation remain the next milestone.
+Stop after inspecting trajectory metrics. Do not start dense reconstruction.
 
 ## Deferred TODO
 
